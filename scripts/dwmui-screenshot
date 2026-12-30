@@ -1,0 +1,57 @@
+#!/bin/sh
+
+# Take a screenshot of the screen, a region or a window, and save it or copy it to the clipboard
+#
+# Usage: dwmui-screenshot full|region|window [clip]
+#
+# - full: the whole screen
+# - region: drag to select a region, or click to select a window (Esc cancels)
+# - window: the window under the pointer after a delay, which allows opening a menu
+# - clip: copy the screenshot to the clipboard instead of saving it
+#
+# Requires maim (and slop), xclip, xdotool and notify-send (libnotify).
+
+set -eu
+
+dir="$HOME/Pictures/Screenshots"
+delay=3
+
+usage() {
+    echo "Usage: ${0##*/} full|region|window [clip]" >&2
+    exit 1
+}
+
+case "${2:-}" in
+    "" | clip) ;;
+    *) usage ;;
+esac
+
+tmp=$(mktemp --suffix=.png)
+trap 'rm -f "$tmp"' EXIT
+
+case "${1:-}" in
+    full)
+        maim "$tmp"
+        ;;
+    region)
+        maim -s "$tmp" || exit 0
+        ;;
+    window)
+        sleep "$delay"
+        win=$(xdotool getmouselocation --shell | sed -n 's/^WINDOW=//p')
+        maim -i "$win" "$tmp"
+        ;;
+    *)
+        usage
+        ;;
+esac
+
+if [ "${2:-}" = clip ]; then
+    xclip -selection clipboard -t image/png -i "$tmp"
+    notify-send "Screenshot copied to the clipboard"
+else
+    mkdir -p "$dir"
+    file="$dir/$(date +%F_%H-%M-%S).png"
+    mv "$tmp" "$file"
+    notify-send "Screenshot saved to $file"
+fi

@@ -1,20 +1,48 @@
 # dwmui
 
-Linux utility to manage some UI elements on [my fork of dwm](https://github.com/icanalesm/dwm):
+Desktop layer around [my fork of dwm](https://github.com/icanalesm/dwm). dwm is only the window manager; dwmui provides the rest that dwm's keybinds and system events rely on, e.g., status bar updates, on-screen displays (desktop notifications) and desktop actions such as screenshots.
 
-* The status bar is updated manually with `MODKEY`+`Shift`+`b`. However, I want the bar to be automatically updated on the following events:
 
-    * Change of power source (battery to AC and viceversa)
-    * Change of volume
-    * Enable/disable wifi and bluetooth
+## Scope
 
-* Show notifications on volume and screen/keyboard backlight change
+dwmui is one of the pieces of my graphical setup:
 
-For power source and wifi/bluetooth, dwmui uses udev rules to update the status bar.
+* Window manager: [my fork of dwm](https://github.com/icanalesm/dwm)
+* Desktop layer: dwmui
+* Separate programs, such as the terminal ([my fork of st](https://github.com/icanalesm/st)), the application launcher ([my fork of dmenu](https://github.com/icanalesm/dmenu)) and the screen locker ([my fork of slock](https://github.com/icanalesm/slock))
 
-For volume, dwm calls dwmui to update the status bar and show an on-screen display (desktop notification).
+dwmui calls the separate programs when needed, but it does not include them. Per-machine and per-user settings stay in dwm's `config.h` or in the user's configuration files.
 
-For screen/keyboard backlight, dwm calls dwmui to send an on-screen display (desktop notification).
+
+## Components
+
+The components are scripts named `dwmui-<component>`. There are two kinds of components.
+
+### Status components
+
+Status components provide system information to the UI elements. The status components are:
+
+* `dwmui-backlight`: screen and keyboard backlight
+* `dwmui-battery`: battery and power source
+* `dwmui-rfkill`: wifi and bluetooth
+* `dwmui-volume`: volume
+
+The UI elements are the status bar and on-screen displays. Each status component updates the following UI elements:
+
+| Component | Status bar | On-screen display | Updated by |
+|---|---|---|---|
+| `dwmui-backlight` | | ✓ | dwm keybinds |
+| `dwmui-battery` | ✓ | | udev rules (change of power source) |
+| `dwmui-rfkill` | ✓ | | udev rules (enable/disable wifi and bluetooth) |
+| `dwmui-volume` | ✓ | ✓ | dwm keybinds |
+
+The whole status bar can also be updated manually with `MODKEY`+`Shift`+`b`.
+
+### Actions
+
+Actions are called directly by dwm's keybinds (or other programs) to perform a task:
+
+* `dwmui-screenshot`: take a screenshot of the whole screen, a region or a window, and save it to a file or copy it to the clipboard (see the usage in the script)
 
 
 ## Requirements
@@ -22,14 +50,24 @@ For screen/keyboard backlight, dwm calls dwmui to send an on-screen display (des
 dwmui has the following dependencies:
 
 * [dwmblocks-async](https://github.com/UtkarshVerma/dwmblocks-async) as status bar
-* [brightnessctl](https://github.com/Hummer12007/brightnessctl) for backlight information
-* [`wpctl`](https://pipewire.pages.freedesktop.org/wireplumber/tools/wpctl.html)([wireplumber](https://pipewire.pages.freedesktop.org/wireplumber)) for volume information
-* A notification server for desktop notifications
+* A notification server for on-screen displays
+* Status components:
+    * [brightnessctl](https://github.com/Hummer12007/brightnessctl) for backlight information
+    * [`wpctl`](https://pipewire.pages.freedesktop.org/wireplumber/tools/wpctl.html)([wireplumber](https://pipewire.pages.freedesktop.org/wireplumber)) for volume information
+* Actions:
+    * [maim](https://github.com/naelstrof/maim), [xclip](https://github.com/astrand/xclip) and [xdotool](https://github.com/jordansissel/xdotool) for screenshots
 
 
 ## Design
 
-dwmui consists of components and an administration script. The components are different scripts which provide information and actions on different components of the system (backlight, volume, etc.); these scripts are named `dwmui-<component>`. The administration script `dwmui-adm` is the interface between dwmui and other parts of the system. Whenever a UI element needs to be shown or updated (status bar or on-screen display), `dwmui-adm` must be called and the caller must pass the component and device name as parameters. Internally, `dwmui-adm` calls the different component scripts to show/update the relevant UI elements.
+`dwmui-adm` is the entry point for updating the UI elements. Callers (e.g., dwm's keybinds and udev rules) pass it the component and device that changed (e.g., `dwmui-adm volume @DEFAULT_AUDIO_SINK@`), and `dwmui-adm` updates the corresponding UI elements:
+
+* Status bar: `dwmui-adm` sends dwmblocks-async the [signal](https://github.com/UtkarshVerma/dwmblocks-async?tab=readme-ov-file#signalling-changes) of the device's block, and dwmblocks-async calls the component script to obtain the new information
+* On-screen display: `dwmui-adm` calls the component script to show it
+
+`dwmui-adm statusbar` updates all the blocks of the status bar.
+
+Actions do not use `dwmui-adm`; they are called directly.
 
 ### udev rules
 
@@ -44,14 +82,10 @@ ACTION=="change", SUBSYSTEM=="rfkill", ATTR{name}=="phy0", RUN+="/usr/local/bin/
 
 See `udev(7)` for information about udev rules.
 
-### Status bar
-
-The status bar ([dwmblocks-async](https://github.com/UtkarshVerma/dwmblocks-async)) directly calls the component scripts to obtain the information to show. The bar is updated calling `dwmui-adm` with the corresponding component and device, `dwmui-adm` then sends the [corresponding signal](https://github.com/UtkarshVerma/dwmblocks-async?tab=readme-ov-file#signalling-changes). The call to `dwmui-adm` can be done, for example, via udev rules as above or as part of a keybind in dwm.
-
 
 ## Configuration
 
-Configuration is done via the `config.mk`, `dwmui-adm` and `99-dwmui.rules` files.
+Configuration is done via the `config.mk`, `dwmui-adm`, `99-dwmui.rules` and action files.
 
 ### `config.mk`
 
@@ -65,6 +99,10 @@ The `signal_dwmblocks` function sends dwmblocks-async the signal to update the c
 
 Configure here the rules to match devices whose status is to be displayed. Use the `RUN` key to call `dwmui-adm` (passing the component and device name as parameters)
 
+### Actions
+
+The options of each action are set at the top of its script (e.g., the directory where `dwmui-screenshot` saves the screenshots and the delay before taking a screenshot of a window).
+
 
 ## Installation
 
@@ -72,7 +110,15 @@ Configure here the rules to match devices whose status is to be displayed. Use t
 git clone https://github.com/icanalesm/dwmui.git
 cd dwmui
 ```
+
 Set the desired configuration, then install
+
 ```
 sudo make install
+```
+
+To uninstall
+
+```
+sudo make uninstall
 ```
