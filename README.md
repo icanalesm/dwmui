@@ -20,14 +20,14 @@ The components are scripts named `dwmui-<component>`. There are two kinds of com
 
 ### Status components
 
-Status components provide system information to the UI elements. The status components are:
+Status components provide system information to the UI elements. The UI elements are the status bar and on-screen displays. The status components are:
 
 * `dwmui-backlight`: screen and keyboard backlight
 * `dwmui-battery`: battery and power source
 * `dwmui-rfkill`: wifi and bluetooth
 * `dwmui-volume`: volume
 
-The UI elements are the status bar and on-screen displays. Each status component updates the following UI elements:
+Each status component updates the following UI elements:
 
 | Component | Status bar | On-screen display | Updated by |
 |---|---|---|---|
@@ -121,4 +121,24 @@ To uninstall
 
 ```
 sudo make uninstall
+```
+
+### Status bar
+
+dwmblocks-async is installed separately. From the directory where dwmui was cloned, clone dwmblocks-async, replace its `config.h` with [`dwmblocks-async/config.h`](dwmblocks-async/config.h) and install it
+
+```
+git clone https://github.com/UtkarshVerma/dwmblocks-async.git
+cp dwmui/dwmblocks-async/config.h dwmblocks-async/config.h
+cd dwmblocks-async
+sudo make install
+```
+
+Then, start it before dwm in `~/.xinitrc`, e.g.,
+
+```
+...
+dwmblocks &
+...
+exec dwm
 ```
